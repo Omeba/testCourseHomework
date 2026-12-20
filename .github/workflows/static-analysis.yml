@@ -41,7 +41,7 @@ jobs:
           pip install bandit
           
       - name: Running black
-        run: black --check --diff
+        run: black --check --diff src
 
       - name: Running flake8
         run: flake8 src --extend-ignore=CCR001
