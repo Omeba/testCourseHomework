@@ -25,35 +25,71 @@ jobs:
       # Checks-out your repository under $GITHUB_WORKSPACE, so your job can access it
       - uses: actions/checkout@v4
 
-      # python installation
       - name: Setup Python
         uses: actions/setup-python@v7.1.0
         with:
           python-version: 3.14
 
+      - name: Setup Java
+        uses: actions/setup-java@v6.2.0
+        with:
+          java-version: 25
+          distribution: temurin
+
+
       - name: Setup black, flake8, flake8-cognitive-complexity, pyrefly, vulture, bandit
         run: |
-          pip install black
-          pip install flake8
-          pip install flake8-cognitive-complexity
-          pip install pyrefly
-          pip install vulture
-          pip install bandit
+          python -m pip install -r requirements.txt
+          python -m pip install black
+          python -m pip install flake8
+          python -m pip install flake8-cognitive-complexity
+          python -m pip install pyrefly
+          python -m pip install vulture
+          python -m pip install bandit
           
-      - name: Running black
-        run: black --check --diff src
+      - name: Run checks and build Markdown report
+        shell: bash
+        run: |
+          report=artifacts/static-analysis.md
+          mkdir -p artifacts
+          printf '# Статический анализ и тесты\n' > "$report"
+          failed=0
 
-      - name: Running flake8
-        run: flake8 src --extend-ignore=CCR001
+          check() {
+            local title=$1 status=0
+            shift
 
-      - name: Running flake8-cognitive-complexity
-        run: flake8-cognitive-complexity src --max-cognitive-complexity=7 --select=CCR001
+            printf '\n## %s\n\nКоманда: `%s`\n\n````text\n' \
+              "$title" "$*" >> "$report"
 
-      - name: Runnging pyrefly
-        run: pyrefly check
+            "$@" 2>&1 | tee -a "$report" || status=$?
 
-      - name: Running vulture
-        run: vulture src
+            printf '\n````\n\nКод завершения: `%s`\n' "$status" >> "$report"
 
-      - name: Running bandit
-        run: bandit -r src
+            if (( status != 0 )); then
+              failed=1
+            fi
+          }
+
+          check 'Black' black --check --diff src
+          check 'Flake8' flake8 src --extend-ignore=CCR001
+          check 'Когнитивная сложность' flake8 src --max-cognitive-complexity=7 --select=CCR001
+          check 'Pyrefly' pyrefly check
+          check 'Vulture' vulture src vulture_whitelist.py
+          check 'Bandit' bandit -r src
+          check 'pytest' python -m pytest
+
+          exit "$failed"
+
+      - name: Publish report in job summary
+        if: ${{ always() && hashFiles('artifacts/static-analysis.md') != '' }}
+        shell: bash
+        run: cat artifacts/static-analysis.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload report as artifact
+        if: ${{ always() && hashFiles('artifacts/static-analysis.md') != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: static-analysis
+          path: artifacts/static-analysis.md
+          if-no-files-found: error
