@@ -1,0 +1,59 @@
+# This is a basic workflow to help you get started with Actions
+
+name: CI
+
+# Controls when the workflow will run
+on:
+  # Triggers the workflow on push or pull request events but only for the "main" branch
+  push:
+    branches: [ "main" ]
+  pull_request:
+    branches: [ "main" ]
+
+  # Allows you to run this workflow manually from the Actions tab
+  workflow_dispatch:
+
+# A workflow run is made up of one or more jobs that can run sequentially or in parallel
+jobs:
+  # This workflow contains a single job called "build"
+  build:
+    # The type of runner that the job will run on
+    runs-on: ubuntu-24.04
+
+    # Steps represent a sequence of tasks that will be executed as part of the job
+    steps:
+      # Checks-out your repository under $GITHUB_WORKSPACE, so your job can access it
+      - uses: actions/checkout@v4
+
+      # python installation
+      - name: Setup Python
+        uses: actions/setup-python@v7.1.0
+        with:
+          python-version: 3.14
+
+      - name: Setup black, flake8, flake8-cognitive-complexity, pyrefly, vulture, bandit
+        run: |
+          pip install black
+          pip install flake8
+          pip install flake8-cognitive-complexity
+          pip install pyrefly
+          pip install vulture
+          pip install bandit
+          
+      - name: Running black
+        run: black --check --diff
+
+      - name: Running flake8
+        run: flake8 src --extend-ignore=CCR001
+
+      - name: Running flake8-cognitive-complexity
+        run: flake8-cognitive-complexity src --max-cognitive-complexity=7 --select=CCR001
+
+      - name: Runnging pyrefly
+        run: pyrefly check
+
+      - name: Running vulture
+        run: vulture src
+
+      - name: Running bandit
+        run: bandit -r src
