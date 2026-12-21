@@ -1,6 +1,5 @@
 import os
 import time
-import socket
 import pytest
 from subprocess import PIPE, STDOUT, Popen, TimeoutExpired
 from pathlib import Path
@@ -8,16 +7,20 @@ from uuid import uuid4
 
 from ru.hse.client.Client import Client
 
+LOCAL_SERVER_URL = "http://127.0.0.1:7000"
+READY_MESSAGE = "Server is running on http://localhost:7000"
 
-def _wait_port(host: str, port: int, timeout_s: float = 10.0) -> None:
-    deadline = time.time() + timeout_s
-    while time.time() < deadline:
-        try:
-            with socket.create_connection((host, port), timeout=0.3):
+
+def _wait_for_server(process: Popen, log_path: Path, timeout_s: float) -> None:
+    deadline = time.monotonic() + timeout_s
+    with log_path.open(encoding="utf-8", errors="replace") as log:
+        while time.monotonic() < deadline:
+            if process.poll() is not None:
+                raise RuntimeError(f"Java server exited with code {process.returncode}")
+            if any(READY_MESSAGE in line for line in log):
                 return
-        except OSError:
             time.sleep(0.1)
-    raise RuntimeError(f"Server did not start on {host}:{port} within {timeout_s}s")
+    raise RuntimeError(f"Java server was not ready within {timeout_s}s")
 
 
 class TestServerClientSystem:
@@ -43,7 +46,7 @@ class TestServerClientSystem:
                 text=True,
             )
             try:
-                _wait_port("127.0.0.1", 7000, timeout_s=12)
+                _wait_for_server(process, log_path, timeout_s=12)
                 yield
             except RuntimeError as error:
                 raise RuntimeError(
@@ -65,7 +68,7 @@ class TestServerClientSystem:
                 process.communicate()
 
     def setup_method(self):
-        self.client = Client(os.getenv("SERVER_URL", "http://localhost:7000"), None)
+        self.client = Client(os.getenv("SERVER_URL", LOCAL_SERVER_URL), None)
 
     def test_client_register_success(self):
         # arrange

@@ -43,7 +43,7 @@ jobs:
           python -m pip install black
           python -m pip install flake8
           python -m pip install flake8-cognitive-complexity
-          python -m pip install pyrefly
+          python -m pip install pyrefly types-requests
           python -m pip install vulture
           python -m pip install bandit
           
